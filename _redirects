@@ -7,3 +7,7 @@
 /netlify.toml   /404.html  404
 /.gitignore     /404.html  404
 /README.md      /404.html  404
+/api/v1/jobs.json       /jobs.json            200
+/api/v1/salaries.json   /salaries.json        200
+/support                /donate               301
+/pricing                /donate               301

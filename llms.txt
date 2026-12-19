@@ -1,0 +1,48 @@
+# RadarJobs
+
+> RadarJobs is a free, account-less remote job board. Every 2 hours it scrapes
+> company ATS boards (Greenhouse, Ashby, Lever, SmartRecruiters, Recruitee,
+> Workable, Teamtailor, Personio, BambooHR, Rippling) and public remote job
+> feeds, deduplicates by URL, flags postings older than 30 days as `ghost`, and
+> links to the employer's own posting. No API key, no signup, CORS open.
+
+## Machine-readable feeds
+
+- `/jobs.json` and `/api/v1/jobs.json` — the whole feed as a JSON array.
+  Fields: `title`, `company`, `salary_min`, `salary_max`, `url`, `source`,
+  `tags` (array), `posted_at` (ISO-8601 or null), `region`
+  (`worldwide` | `america` | `eu` | `latam`), `category` (`engineering` |
+  `data` | `design` | `product` | `devops` | `ai-ml` | `support` | `sales` |
+  `marketing` | `finance` | `admin` | `writing` | `other`), `level`
+  (`entry` | `junior` | `mid` | `senior` | `lead`), `ghost` (bool, posting
+  older than 30 days).
+- `/rss.xml` — RSS 2.0 of the latest 60 openings (rendered at `/feed.html`).
+- `/salaries.json` — yearly gross salary medians in Spain from Levels.fyi
+  (roles, regions, years, `cells[role|region|years]` with `median`/`p25`/`p75`/
+  `total`/`n`, `company_cells` keyed the same way, `companies` index).
+- Supabase REST (anon): `https://juijmkcfbjthohjpgflr.supabase.co/rest/v1/jobs`
+  and `/rest/v1/feed_stats` (`total`, `sources`, `fresh`, `ghosts`, `last_sync`).
+  Page with `&limit=1000&offset=N` and `&order=posted_at.desc.nullslast`.
+- `/api/v1/salaries.json` — alias of `/salaries.json`.
+
+## How to search
+
+There is no search endpoint: fetch `/jobs.json` and filter locally.
+Typical asks map to: `region` (default: all), `category`, `salary_min` >= N
+(cards say "salary not disclosed" when the employer published no range — never
+estimate one), `tags`, `ghost: false`, and `posted_at` within the last N days.
+
+## Pages
+
+- `/` landing — `/jobs` live feed with filters and search
+- `/salaries` Spain salary benchmarks (Levels.fyi data, CC BY-SA 4.0)
+- `/feed.html` RSS renderer — `/donate` optional Ko-Fi donations
+- `/legal.html`, `/privacy.html`
+
+## Attribution
+
+- Job postings: public ATS APIs and remote job feeds of the employers themselves.
+- Board directory partly derived from `pugarte7/spanish-top-tech-companies`
+  (CC BY-SA 4.0) — see `/CREDITS.md`.
+- Salary data: Levels.fyi via `pugarte7/spanish-top-tech-companies` (CC BY-SA 4.0).
+- Not affiliated with any employer, Levels.fyi or any ATS vendor.

@@ -31,6 +31,7 @@ Usage:
 """
 
 import argparse
+import concurrent.futures
 import html
 import json
 import os
@@ -70,6 +71,33 @@ LEVER_COMPANIES = ["spotify", "toptal", "palantir"]
 SMARTRECRUITERS_COMPANIES = ["wise", "deliveryhero"]
 RECRUITEE_COMPANIES = ["bunq"]
 NODESK_FEEDS = ["https://nodesk.co/remote-jobs/index.xml"]
+
+
+# Board directory: scraper/sources.json, derived from
+# pugarte7/spanish-top-tech-companies (data/, CC BY-SA 4.0). Unions its
+# tokens onto the hand-picked lists above.
+def _load_board_directory():
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sources.json")
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+_BOARD_DIR = _load_board_directory()
+GREENHOUSE_BOARDS = sorted(set(GREENHOUSE_BOARDS) | set(_BOARD_DIR.get("greenhouse", [])))
+ASHBY_BOARDS = sorted(set(ASHBY_BOARDS) | set(_BOARD_DIR.get("ashby", [])))
+LEVER_COMPANIES = sorted(set(LEVER_COMPANIES) | set(_BOARD_DIR.get("lever", [])))
+SMARTRECRUITERS_COMPANIES = sorted(set(SMARTRECRUITERS_COMPANIES) | set(_BOARD_DIR.get("smartrecruiters", [])))
+RECRUITEE_COMPANIES = sorted(set(RECRUITEE_COMPANIES) | set(_BOARD_DIR.get("recruitee", [])))
+WORKABLE_BOARDS = sorted(set(_BOARD_DIR.get("workable", [])))
+TEAMTAILOR_BOARDS = sorted(set(_BOARD_DIR.get("teamtailor", [])))
+PERSONIO_BOARDS = sorted(set(_BOARD_DIR.get("personio", [])))
+BAMBOOHR_BOARDS = sorted(set(_BOARD_DIR.get("bamboohr", [])))
+RIPPLING_BOARDS = sorted(set(_BOARD_DIR.get("rippling", [])))
 
 # Public RSS job feeds — no key, no HTML scraping. Probed live 2026-11.
 RSS_JOB_FEEDS = [
@@ -122,10 +150,16 @@ def _request(url, retries=2, timeout=30):
             req = urllib.request.Request(url, headers=UA)
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 return r.read()
+        except urllib.error.HTTPError as e:
+            # 4xx (404, 410, 401...) no se arregla reintentando: cortar ya
+            if 400 <= e.code < 500:
+                print(f"    ! {url} -> HTTP {e.code}", file=sys.stderr)
+                return None
+            last = e
         except Exception as e:  # noqa: BLE001
             last = e
-            if attempt < retries:
-                time.sleep(1.2 * (attempt + 1))
+        if attempt < retries:
+            time.sleep(1.2 * (attempt + 1))
     print(f"    ! {url} -> {type(last).__name__}: {last}", file=sys.stderr)
     return None
 
@@ -757,6 +791,81 @@ def from_pythonjobs(item):
     )
 
 
+def _tt_text(item, name):
+    """Teamtailor RSS namespaced field (tt:city, tt:country, ...)."""
+    for el in item.iter():
+        if el.tag.endswith("}" + name) or el.tag == name:
+            return (el.text or "").strip()
+    return ""
+
+
+def from_workable(job, account, board):
+    locs = job.get("locations") or []
+    parts = []
+    for l in locs[:2]:
+        if isinstance(l, dict):
+            parts.append(", ".join(str(l.get(k)) for k in ("city", "region", "country") if l.get(k)))
+    place = "; ".join(p for p in parts if p) or ", ".join(
+        str(job.get(k)) for k in ("city", "country") if job.get(k)
+    )
+    remote = str(job.get("telecommuting")).lower() == "true" or "remote" in place.lower()
+    return build(
+        job.get("title"), account,
+        job.get("url") or f"https://apply.workable.com/j/{job.get('shortcode')}",
+        "workable", infer_region(place, "remote" if remote else None),
+        [job.get("department"), job.get("employment_type")],
+        job.get("published_on") or job.get("created_at"),
+        job.get("description"), category_hint=job.get("function"),
+    )
+
+
+def from_teamtailor(item, host):
+    title = (item.findtext("title") or "").strip()
+    loc = ", ".join(x for x in (_tt_text(item, "city"), _tt_text(item, "country")) if x)
+    status = (item.findtext("remoteStatus") or "").lower()
+    return build(
+        title, host.split(".")[0], item.findtext("link"),
+        "teamtailor", infer_region(loc, "remote" if status in ("remote", "hybrid") else None),
+        [_tt_text(item, "department")], item.findtext("pubDate"),
+        item.findtext("description"),
+    )
+
+
+def from_personio(pos, board):
+    office = (pos.findtext("office") or "").strip()
+    desc = pos.findtext("jobDescriptions/jobDescription/value") or pos.findtext("jobDescriptionCombined") or ""
+    return build(
+        pos.findtext("name"), pos.findtext("subcompany") or board,
+        f"https://{board}.jobs.personio.de/job/{pos.findtext('id')}?language=en",
+        "personio", infer_region(office),
+        [pos.findtext("department"), pos.findtext("employmentType") or pos.findtext("schedule")],
+        pos.findtext("createdAt"), desc,
+    )
+
+
+def from_bamboohr(row, board):
+    loc = row.get("location") or {}
+    place = ", ".join(str(loc.get(k)) for k in ("city", "state") if loc.get(k))
+    remote = str(row.get("isRemote")).lower() == "true" or str(row.get("locationType") or "").lower() == "remote"
+    return build(
+        row.get("jobOpeningName"), board,
+        f"https://{board}.bamboohr.com/careers/{row.get('id')}",
+        "bamboohr", infer_region(place, "remote" if remote else None),
+        [row.get("departmentLabel")], None, "",
+    )
+
+
+def from_rippling(job, board):
+    locs = [l for l in (job.get("locations") or []) if isinstance(l, dict)]
+    place = ", ".join(str(l.get("name") or "") for l in locs[:2]).strip(", ")
+    remote = any("REMOTE" in str(l.get("workplaceType") or "").upper() for l in locs)
+    return build(
+        job.get("name"), board, job.get("url"),
+        "rippling", infer_region(place, "remote" if remote else None),
+        [(job.get("department") or {}).get("name")], None, "",
+    )
+
+
 def is_remote(item):
     blob = f"{item.get('_body','')} {' '.join(item.get('tags') or [])}".lower()
     return "remote" in blob or "anywhere" in blob or item.get("region") == "worldwide"
@@ -787,35 +896,114 @@ def collect():
         stats.append((name, fetched, kept))
         print(f"  {name:30} fetched={fetched:>5} kept={kept:>5}")
 
-    # ---------- ATS
-    for board in GREENHOUSE_BOARDS:
+    # ---------- ATS boards (parallel: ~900 boards across 10 ATS vendors)
+    def _fetch_greenhouse(board):
         raw = ((fetch_json(f"https://boards-api.greenhouse.io/v1/boards/{board}/jobs?content=true") or {}).get("jobs")) or []
-        kept = 0
+        out = []
         for j in raw:
             item = from_greenhouse(j, board)
             if is_remote(item):
-                kept += add(item)
-        report(f"greenhouse/{board}", len(raw), kept)
+                out.append(item)
+        return out
 
-    for board in ASHBY_BOARDS:
+    def _fetch_ashby(board):
         raw = ((fetch_json(f"https://api.ashbyhq.com/posting-api/job-board/{board}") or {}).get("jobs")) or []
-        kept = 0
+        out = []
         for j in raw:
             item = from_ashby(j, board)
             if j.get("isRemote") or is_remote(item):
-                kept += add(item)
-        report(f"ashby/{board}", len(raw), kept)
+                out.append(item)
+        return out
 
-    for comp in LEVER_COMPANIES:
-        raw = fetch_json(f"https://api.lever.co/v0/postings/{comp}?mode=json") or []
-        kept = 0
+    def _fetch_lever(board):
+        raw = fetch_json(f"https://api.lever.co/v0/postings/{board}?mode=json") or []
+        out = []
         for j in raw:
-            if not isinstance(j, dict):
-                continue
-            item = from_lever(j, comp)
-            if is_remote(item):
-                kept += add(item)
-        report(f"lever/{comp}", len(raw), kept)
+            if isinstance(j, dict):
+                item = from_lever(j, board)
+                if is_remote(item):
+                    out.append(item)
+        return out
+
+    def _fetch_smartrecruiters(board):
+        data = fetch_json(f"https://api.smartrecruiters.com/v1/companies/{board}/postings?limit=100") or {}
+        out = []
+        for x in (data.get("content") or []):
+            if isinstance(x, dict):
+                item = from_smartrecruiters(x, board)
+                if (x.get("location") or {}).get("remote") or is_remote(item):
+                    out.append(item)
+        return out
+
+    def _fetch_recruitee(board):
+        data = fetch_json(f"https://{board}.recruitee.com/api/offers/") or {}
+        return [from_recruitee(x, board) for x in (data.get("offers") or []) if isinstance(x, dict)]
+
+    def _fetch_workable(board):
+        data = fetch_json(f"https://www.workable.com/api/accounts/{board}?details=true") or {}
+        acct = data.get("name") or board
+        return [from_workable(j, acct, board) for j in (data.get("jobs") or []) if isinstance(j, dict)]
+
+    def _fetch_teamtailor(board):
+        items = fetch_xml(f"https://{board}/jobs.rss?per_page=500")
+        return [from_teamtailor(x, board) for x in items]
+
+    def _fetch_personio(board):
+        raw = _request(f"https://{board}.jobs.personio.de/xml?language=en")
+        if not raw:
+            raw = _request(f"https://{board}.jobs.personio.com/xml?language=en")
+        if not raw:
+            return []
+        try:
+            root = ET.fromstring(raw)
+        except ET.ParseError:
+            return []
+        return [from_personio(p, board) for p in root.findall("position")]
+
+    def _fetch_bamboohr(board):
+        data = fetch_json(f"https://{board}.bamboohr.com/careers/list") or {}
+        return [from_bamboohr(x, board) for x in (data.get("result") or []) if isinstance(x, dict)]
+
+    def _fetch_rippling(board):
+        out = []
+        for page in range(1, 4):
+            data = fetch_json(f"https://api.rippling.com/platform/api/ats/v2/board/{board}/jobs?page={page}&pageSize=100") or {}
+            items = data.get("items") or []
+            out += [from_rippling(x, board) for x in items if isinstance(x, dict)]
+            if len(items) < 100:
+                break
+        return out
+
+    ats_tasks = []
+    for name, fn, boards in [
+        ("greenhouse", _fetch_greenhouse, GREENHOUSE_BOARDS),
+        ("ashby", _fetch_ashby, ASHBY_BOARDS),
+        ("lever", _fetch_lever, LEVER_COMPANIES),
+        ("smartrecruiters", _fetch_smartrecruiters, SMARTRECRUITERS_COMPANIES),
+        ("recruitee", _fetch_recruitee, RECRUITEE_COMPANIES),
+        ("workable", _fetch_workable, WORKABLE_BOARDS),
+        ("teamtailor", _fetch_teamtailor, TEAMTAILOR_BOARDS),
+        ("personio", _fetch_personio, PERSONIO_BOARDS),
+        ("bamboohr", _fetch_bamboohr, BAMBOOHR_BOARDS),
+        ("rippling", _fetch_rippling, RIPPLING_BOARDS),
+    ]:
+        for b in boards:
+            ats_tasks.append((name, b, fn))
+
+    ats_kept = 0
+    with concurrent.futures.ThreadPoolExecutor(max_workers=16) as ex:
+        futs = {ex.submit(fn, b): (name, b) for name, b, fn in ats_tasks}
+        for fut in concurrent.futures.as_completed(futs):
+            name, b = futs[fut]
+            try:
+                items = fut.result()
+            except Exception as e:  # noqa: BLE001
+                print(f"    ! {name}/{b} -> {type(e).__name__}: {e}", file=sys.stderr)
+                items = []
+            kept = sum(add(it) for it in items)
+            ats_kept += kept
+            report(f"{name}/{b}"[:30], len(items), kept)
+    print(f"  ATS total: {len(ats_tasks)} boards, {ats_kept} kept")
 
     # ---------- remotejobs.org (biggest source)
     rj_total = rj_kept = 0
@@ -908,25 +1096,7 @@ def collect():
         report(name, len(items), sum(add(fn(x)) for x in items))
         time.sleep(0.4)
 
-    # ---------- SmartRecruiters / Recruitee
-    for comp in SMARTRECRUITERS_COMPANIES:
-        data = fetch_json(f"https://api.smartrecruiters.com/v1/companies/{comp}/postings?limit=100") or {}
-        raw = data.get("content") or []
-        kept = 0
-        for x in raw:
-            if not isinstance(x, dict):
-                continue
-            item = from_smartrecruiters(x, comp)
-            if (x.get("location") or {}).get("remote") or is_remote(item):
-                kept += add(item)
-        report(f"smartrecruiters/{comp}", len(raw), kept)
-        time.sleep(0.3)
-
-    for comp in RECRUITEE_COMPANIES:
-        data = fetch_json(f"https://{comp}.recruitee.com/api/offers/") or {}
-        raw = data.get("offers") or []
-        kept = sum(add(from_recruitee(x, comp)) for x in raw if isinstance(x, dict))
-        report(f"recruitee/{comp}", len(raw), kept)
+    # (SmartRecruiters y Recruitee ya se recorren en el bloque ATS en paralelo)
 
     # ---------- USAJOBS (empleos de EE.UU., requiere clave gratuita)
     key = os.environ.get("USAJOBS_API_KEY")
@@ -1032,8 +1202,8 @@ def push_to_supabase(jobs):
         print("\n[push] SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY not set — skipping.")
         return 0
     sent = 0
-    for i in range(0, len(jobs), 100):
-        chunk = [{k: v for k, v in j.items() if not k.startswith("_")} for j in jobs[i:i + 100]]
+    for i in range(0, len(jobs), 500):
+        chunk = [{k: v for k, v in j.items() if not k.startswith("_")} for j in jobs[i:i + 500]]
         req = urllib.request.Request(
             f"{url}/rest/v1/jobs?on_conflict=url",
             data=json.dumps(chunk).encode(),
@@ -1045,11 +1215,11 @@ def push_to_supabase(jobs):
             },
         )
         try:
-            with urllib.request.urlopen(req, timeout=60) as r:
+            with urllib.request.urlopen(req, timeout=120) as r:
                 sent += len(chunk)
-                print(f"  [push] batch {i//100 + 1}: {len(chunk)} -> HTTP {r.status}")
+                print(f"  [push] batch {i//500 + 1}: {len(chunk)} -> HTTP {r.status}")
         except urllib.error.HTTPError as e:
-            print(f"  [push] batch {i//100 + 1} FAILED {e.code}: {e.read().decode()[:180]}")
+            print(f"  [push] batch {i//500 + 1} FAILED {e.code}: {e.read().decode()[:180]}")
     return sent
 
 

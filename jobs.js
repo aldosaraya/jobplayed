@@ -11,8 +11,8 @@ import { initZoom, safeUrl } from "./app.js";
   container.setAttribute("data-zoom-group", "");
 
   const PAGE_SIZE = 10;
-  const LOAD_BATCH = 500;      // rows per REST call
-  const BATCH_PAUSE = 120;     // ms between calls — 6 pages, not 6k requests
+  const LOAD_BATCH = 1000;     // rows per REST call (Supabase max_rows)
+  const BATCH_PAUSE = 0;       // ya no se usa: paginación en ventanas paralelas
   const REGION_LABEL = {
     worldwide: "Worldwide",
     latam: "Latam Only",
@@ -452,36 +452,55 @@ import { initZoom, safeUrl } from "./app.js";
 
   /* ---------------- arranque ---------------- */
   // Live feed: Supabase first (paged, anon key — public by design), then the
-  // static jobs.json baked at deploy time as a fallback. The first batch paints
-  // immediately and the rest arrives in the background, so a 6k-row feed never
-  // shows a blank screen.
+  // static jobs.json baked at deploy time as a fallback. Ghost postings (>30d)
+  // are filtered server-side, so the feed is ~25k rows instead of 34k, and the
+  // pages after the first are fetched in parallel windows.
   const SUPA_URL = "https://juijmkcfbjthohjpgflr.supabase.co";
   const SUPA_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imp1aWpta2NmYmp0aG9oanBnZmxyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI1NzQ3MDEsImV4cCI6MjEwODE1MDcwMX0.nXQcCeRno_SXhQziizZ4sM4vQZxLKqgO6uv1tWcmAAU";
   const COLS = "title,company,salary_min,salary_max,url,source,tags,posted_at,region,category,level,ghost";
+  const PAGE_WINDOW = 6;
 
   function restUrl(offset) {
     return SUPA_URL + "/rest/v1/jobs?select=" + COLS +
-      "&order=posted_at.desc.nullslast&limit=" + LOAD_BATCH + (offset ? "&offset=" + offset : "");
+      "&ghost=eq.false&order=posted_at.desc.nullslast&limit=" + LOAD_BATCH +
+      (offset ? "&offset=" + offset : "");
   }
 
   async function loadJobs(onBatch) {
     const headers = { "apikey": SUPA_ANON, "Authorization": "Bearer " + SUPA_ANON };
     const rows = [];
-    for (let off = 0; off <= 20000; off += LOAD_BATCH) {
-      if (off) await new Promise((r) => setTimeout(r, BATCH_PAUSE));
-      let res;
-      try {
-        res = await fetch(restUrl(off), { headers: headers, cache: "no-cache" });
-        if (!res.ok) throw new Error("HTTP " + res.status);
-      } catch (err) {
-        if (!rows.length) throw err;          // nothing on screen yet -> static fallback
-        console.warn("[radarjobs] stopped paging:", err.message);
-        break;
+
+    const res0 = await fetch(restUrl(0), {
+      headers: Object.assign({ Prefer: "count=exact" }, headers),
+      cache: "no-cache",
+    });
+    if (!res0.ok) throw new Error("HTTP " + res0.status);
+    const first = await res0.json();
+    const range = res0.headers.get("content-range") || "";
+    let total = parseInt(range.split("/")[1] || "0", 10) || first.length;
+
+    rows.push.apply(rows, first);
+    if (rows.length) onBatch(rows.slice());
+
+    if (first.length >= LOAD_BATCH) {
+      const offsets = [];
+      for (let off = LOAD_BATCH; off < total && off < 80000; off += LOAD_BATCH) offsets.push(off);
+      for (let i = 0; i < offsets.length; i += PAGE_WINDOW) {
+        const group = offsets.slice(i, i + PAGE_WINDOW);
+        const batches = await Promise.all(group.map(async (off) => {
+          try {
+            const res = await fetch(restUrl(off), { headers: headers, cache: "no-cache" });
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            return await res.json();
+          } catch (err) {
+            console.warn("[radarjobs] page failed, skipping", off, err.message);
+            return [];
+          }
+        }));
+        batches.forEach(function (b) { rows.push.apply(rows, b); });
+        if (rows.length) onBatch(rows.slice());
+        if (batches.some(function (b) { return b.length < LOAD_BATCH; })) break;
       }
-      const batch = await res.json();
-      rows.push.apply(rows, batch);
-      if (rows.length) onBatch(rows.slice());
-      if (batch.length < LOAD_BATCH) break;
     }
     return rows;
   }
