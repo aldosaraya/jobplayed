@@ -6,7 +6,7 @@
   <link>https://radarjobs.pages.dev/jobs</link>
   <description>Fresh remote job openings, refreshed every hour.</description>
   <language>en</language>
-  <lastBuildDate>Sat, 19 Dec 2026 21:46:41 +0000</lastBuildDate>
+  <lastBuildDate>Sat, 19 Dec 2026 22:49:20 +0000</lastBuildDate>
   <atom:link href="https://radarjobs.pages.dev/rss.xml" rel="self" type="application/rss+xml"/>
   <item>
       <title>Jefe de ventas @ sikaag</title>
@@ -203,6 +203,13 @@
       <guid isPermaLink="true">https://himalayas.app/companies/manitoulin-group-of-companies/jobs/customer-service-supervisor-afternoon-shift?utm_source=api</guid>
       <description>Manitoulin Group of Companies — america — $53,660-$67,076 USD</description>
       <pubDate>Sat, 19 Dec 2026 20:47:34 +0000</pubDate>
+  </item>
+  <item>
+      <title>Geschäftsführung @ Naturschule Deutschland e.V.</title>
+      <link>https://www.arbeitnow.com/jobs/companies/naturschule-deutschland-ev/geschaftsfuhrung-berlin-336233</link>
+      <guid isPermaLink="true">https://www.arbeitnow.com/jobs/companies/naturschule-deutschland-ev/geschaftsfuhrung-berlin-336233</guid>
+      <description>Naturschule Deutschland e.V. — worldwide</description>
+      <pubDate>Sat, 19 Dec 2026 20:47:19 +0000</pubDate>
   </item>
   <item>
       <title>Principal Researcher – CMMI Evaluations @ American Institutes for Research</title>
@@ -420,13 +427,6 @@
       <guid isPermaLink="true">https://himalayas.app/companies/grafana-labs/jobs/enterprise-account-executive-acquisition-remote-italy?utm_source=api</guid>
       <description>Grafana Labs — eu — $175,000-$220,000 USD</description>
       <pubDate>Sat, 19 Dec 2026 20:42:09 +0000</pubDate>
-  </item>
-  <item>
-      <title>HR Internship @ Arista Networks</title>
-      <link>https://himalayas.app/companies/arista-networks/jobs/hr-internship-3360935524?utm_source=api</link>
-      <guid isPermaLink="true">https://himalayas.app/companies/arista-networks/jobs/hr-internship-3360935524?utm_source=api</guid>
-      <description>Arista Networks — eu</description>
-      <pubDate>Sat, 19 Dec 2026 20:42:01 +0000</pubDate>
   </item>
 </channel>
 </rss>
