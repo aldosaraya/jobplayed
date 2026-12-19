@@ -1,10 +1,6 @@
-/* RadarJobs — shared UI module.
- * Owns: session-aware nav + account menu, single-active hover zoom,
- * live feed previews (home), and the digest simulator backed by the same
- * Postgres function the weekly email uses (rj_pick_jobs).
+/* RadarJobs — shared UI helpers: escaping, formatting, home feed preview.
+ * No accounts, no sessions: read-only REST against the public job feed.
  */
-import { supabase, getSession, signOut } from "./auth.js";
-
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
@@ -37,119 +33,9 @@ export function ago(iso) {
   return `${d} d ago`;
 }
 
-/* The exact selection the Monday digest email makes — same RPC, same filters. */
-export async function pickJobs({ role = "tech", region = "worldwide", salary = 0, limit = 3 } = {}) {
-  const { data, error } = await supabase.rpc("rj_pick_jobs", {
-    p_role: role, p_region: region, p_salary: salary, p_limit: limit,
-  });
-  if (error) throw error;
-  return data || [];
-}
-
-/* ------------------------------------------------------------------ plan */
-
-/** True when the signed-in user has an active Radar VIP subscription. */
-export async function getPlan(session) {
-  if (!session) return false;
-  const { data, error } = await supabase
-    .from("subscriptions")
-    .select("status")
-    .eq("id", session.user.id)
-    .maybeSingle();
-  if (error) return false;
-  return data?.status === "active";
-}
-
-/** Stamps html.vip / html.free so CSS can hide or unlock plan-gated blocks. */
-export function applyPlan(isVip) {
-  const root = document.documentElement;
-  root.classList.toggle("vip", Boolean(isVip));
-  root.classList.toggle("free", !isVip && root.classList.contains("auth"));
-  root.dataset.plan = isVip ? "vip" : "free";
-}
-
-/* ------------------------------------------------------------------ nav */
-
-async function mountSession() {
-  let session = null;
-  try { session = await getSession(); } catch { session = null; }
-
-  const root = document.documentElement;
-  root.classList.toggle("auth", Boolean(session));
-  root.classList.toggle("guest", !session);
-
-  const isVip = await getPlan(session);
-  applyPlan(isVip);
-
-  const slot = $("#nav-auth");
-  if (!slot) return session;
-
-  if (!session) {
-    slot.innerHTML =
-      '<a class="nav-link" href="login.html">Log in</a>' +
-      '<a class="nav-cta" href="signup.html">Sign up free</a>';
-    return null;
-  }
-
-  const email = session.user.email || "account";
-  const initials = email.slice(0, 1).toUpperCase();
-  slot.innerHTML = `
-    <div class="relative">
-      <button class="nav-user" id="acct-btn" type="button" aria-haspopup="menu" aria-expanded="false">
-        <span class="avatar">${esc(initials)}</span>
-        <span class="who hidden md:inline">${esc(email)}</span>
-        <span class="material-symbols-outlined" style="font-size:18px;color:#988d9f">expand_more</span>
-      </button>
-      <div class="nav-menu" id="acct-menu" role="menu" hidden>
-        <p class="menu-label">Signed in</p>
-        <a role="menuitem" href="account.html"><span class="material-symbols-outlined">dashboard</span>Dashboard</a>
-        <a role="menuitem" href="account.html#alerts"><span class="material-symbols-outlined">tune</span>My alerts</a>
-        ${isVip
-          ? '<a role="menuitem" href="account.html#subscription"><span class="material-symbols-outlined">credit_card</span>My VIP plan</a>'
-          : '<a role="menuitem" class="upgrade" href="pricing.html#checkout-engine"><span class="material-symbols-outlined">workspace_premium</span>Upgrade to VIP</a>'}
-        <a role="menuitem" href="jobs.html"><span class="material-symbols-outlined">work</span>Explore jobs</a>
-        <button role="menuitem" class="danger" type="button" id="acct-signout"><span class="material-symbols-outlined">logout</span>Sign out</button>
-      </div>
-    </div>`;
-
-  const btn = $("#acct-btn", slot);
-  const menu = $("#acct-menu", slot);
-  const close = () => { menu.hidden = true; btn.setAttribute("aria-expanded", "false"); };
-
-  btn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    menu.hidden = !menu.hidden;
-    btn.setAttribute("aria-expanded", String(!menu.hidden));
-  });
-  document.addEventListener("click", close);
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
-  $("#acct-signout", slot).addEventListener("click", () => signOut());
-
-  $$("[data-user-email]").forEach((el) => { el.textContent = email; });
-  return session;
-}
-
-/* ------------------------------------------------------ hover zoom (one at a time) */
-
-function initZoom() {
-  $$("[data-zoom-group]").forEach((group) => {
-    const items = $$("[data-zoom]", group);
-    let active = null;
-    const activate = (item) => {
-      if (active === item) return;
-      if (active) active.classList.remove("is-zoom");
-      active = item;
-      if (item) item.classList.add("is-zoom");
-    };
-    items.forEach((item) => {
-      item.addEventListener("mouseenter", () => activate(item));
-      item.addEventListener("focusin", () => activate(item));
-    });
-    group.addEventListener("mouseleave", () => activate(null));
-  });
-}
-
 /* ------------------------------------------------------ live previews */
+const SUPA_URL = "https://juijmkcfbjthohjpgflr.supabase.co";
+const SUPA_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imp1aWpta2NmYmp0aG9oanBnZmxyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI1NzQ3MDEsImV4cCI6MjEwODE1MDcwMX0.nXQcCeRno_SXhQziizZ4sM4vQZxLKqgO6uv1tWcmAAU";
 
 const rowHTML = (job) => {
   const salary = money(job.salary_min, job.salary_max);
@@ -180,12 +66,11 @@ async function initHomeFeed() {
   if (!box) return;
   box.innerHTML = skeletonRows(3);
   try {
-    const { data, error } = await supabase.from("jobs")
-      .select("title,company,salary_min,salary_max,url,source,tags,posted_at,region")
-      .eq("ghost", false)
-      .order("posted_at", { ascending: false, nullsFirst: false })
-      .limit(3);
-    if (error) throw error;
+    const url = SUPA_URL + "/rest/v1/jobs?select=title,company,salary_min,salary_max,url,source,tags,posted_at,region"
+      + "&ghost=eq.false&order=posted_at.desc.nullslast&limit=3";
+    const res = await fetch(url, { headers: { apikey: SUPA_ANON, Authorization: "Bearer " + SUPA_ANON }, cache: "no-cache" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
     if (!data || !data.length) throw new Error("empty");
     box.innerHTML = data.map(rowHTML).join("");
   } catch {
@@ -193,62 +78,25 @@ async function initHomeFeed() {
   }
 }
 
-/* Digest simulator: real rows, real count, driven by the visible filters. */
-function initDigest() {
-  const root = $("[data-digest]");
-  if (!root) return;
-
-  const list = $("#digest-list", root);
-  const countEl = $("#digest-count", root);
-  const titleEl = $("#digest-title", root);
-  const subEl = $("#digest-sub", root);
-  const roleSel = $("#subscriber-role");
-  const regionSel = $("#subscriber-region");
-  const salaryEl = $("#salary-slider");
-  const REGION_MAP = { "latam-world": "worldwide", "latam-only": "latam", "us-remote": "america", eu: "eu" };
-  let timer;
-
-  async function refresh() {
-    const role = roleSel ? roleSel.value : "tech";
-    const region = regionSel ? REGION_MAP[regionSel.value] || "worldwide" : "worldwide";
-    const salary = salaryEl ? Number(salaryEl.value) || 0 : 0;
-    list.innerHTML = skeletonRows(3);
-    try {
-      const matches = await pickJobs({ role, region, salary, limit: 25 });
-      const jobs = matches.slice(0, 3);
-      if (countEl) {
-        countEl.textContent = matches.length ? `${matches.length}${matches.length >= 25 ? "+" : ""} matches` : "no matches";
-      }
-      if (!jobs.length) {
-        list.innerHTML = '<p class="font-body-sm text-body-sm text-on-surface-variant p-4">No openings match these filters yet. Lower the salary floor or widen the region.</p>';
-        return;
-      }
-      list.innerHTML = jobs.map((j) => {
-        const salary = money(j.salary_min, j.salary_max);
-        return `<div class="p-4 rounded-lg bg-surface-container" data-zoom>
-          <div class="flex flex-wrap items-start justify-between gap-2">
-            <p class="font-headline-sm text-body-md text-on-surface font-semibold">${esc(j.title)}</p>
-            <span class="font-mono-data text-body-md text-primary font-semibold">${salary ? esc(salary) : "Not disclosed"}</span>
-          </div>
-          <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
-            ${esc(j.company)} · ${esc(REGION_LABEL[j.region] || "Worldwide")}
-            ${j.posted_at ? ` · ${esc(ago(j.posted_at))}` : ""}
-          </p>
-        </div>`;
-      }).join("");
-      initZoom();
-      if (subEl) subEl.textContent = "Live rows — the same matching query that builds Monday's email.";
-    } catch {
-      list.innerHTML = '<p class="font-body-sm text-body-sm text-on-surface-variant p-4">Preview unavailable right now.</p>';
-    }
-  }
-
-  const schedule = () => { clearTimeout(timer); timer = setTimeout(refresh, 280); };
-  [roleSel, regionSel, salaryEl].forEach((el) => el && el.addEventListener("input", schedule));
-  refresh();
+/* ------------------------------------------------------ hover zoom (one at a time) */
+function initZoom() {
+  $$("[data-zoom-group]").forEach((group) => {
+    const items = $$("[data-zoom]", group);
+    let active = null;
+    const activate = (item) => {
+      if (active === item) return;
+      if (active) active.classList.remove("is-zoom");
+      active = item;
+      if (item) item.classList.add("is-zoom");
+    };
+    items.forEach((item) => {
+      item.addEventListener("mouseenter", () => activate(item));
+      item.addEventListener("focusin", () => activate(item));
+    });
+    group.addEventListener("mouseleave", () => activate(null));
+  });
 }
 
-/* ------------------------------------------------------ start */
 function stampYear() {
   const y = String(new Date().getFullYear());
   document.querySelectorAll("[data-year]").forEach((el) => { el.textContent = y; });
@@ -257,12 +105,10 @@ function stampYear() {
 function boot() {
   stampYear();
   initZoom();
-  mountSession();
   initHomeFeed();
-  initDigest();
 }
 
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
 else boot();
 
-export { initZoom, mountSession };
+export { initZoom };
