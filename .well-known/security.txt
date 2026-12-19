@@ -1,0 +1,5 @@
+Contact: mailto:paolosarayagallegos@gmail.com
+Preferred-Languages: en, es
+Canonical: https://radarjobs.pages.dev/.well-known/security.txt
+Policy: https://radarjobs.pages.dev/legal.html
+Expires: 2027-12-31T00:00:00.000Z
