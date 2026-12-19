@@ -41,7 +41,7 @@ jobs:
           # para no inflar el historial; cada hora el push directo a Supabase
           # mantiene la BD al dia y el frontend lee de ahi.
           if [ "$(date -u +%u%H)" = "100" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            git add jobs.json
+            git add jobs.json salaries-world.json
           fi
           if git diff --cached --quiet; then
             echo "No feed changes."

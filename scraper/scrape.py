@@ -1252,6 +1252,13 @@ def main():
         print("\nSubiendo a Supabase…")
         print("  enviados:", push_to_supabase(jobs))
 
+    # salaries-world.json (SalaryByRole, CC BY 4.0) — best effort, no rompe el run
+    try:
+        from salaries_world import refresh_salaries_world
+        refresh_salaries_world()
+    except Exception as e:  # noqa: BLE001
+        print(f"  ! salaries-world: {e}", file=sys.stderr)
+
 
 if __name__ == "__main__":
     main()

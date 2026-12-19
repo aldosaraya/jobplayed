@@ -17,6 +17,11 @@
   (`entry` | `junior` | `mid` | `senior` | `lead`), `ghost` (bool, posting
   older than 30 days).
 - `/rss.xml` — RSS 2.0 of the latest 60 openings (rendered at `/feed.html`).
+- `/salaries-world.json` — worldwide salary medians by role and country
+  (SalaryByRole public API, CC BY 4.0): `roles[].countries[]` with
+  `median`/`min`/`max`/`ppp_median` (USD/year). Experience bands
+  (junior/mid/senior) come from `https://salarybyrole.com/api/salary?role=<slug>&country=<slug>`
+  (CORS open).
 - `/salaries.json` — yearly gross salary medians in Spain from Levels.fyi
   (roles, regions, years, `cells[role|region|years]` with `median`/`p25`/`p75`/
   `total`/`n`, `company_cells` keyed the same way, `companies` index).
@@ -44,5 +49,6 @@ estimate one), `tags`, `ghost: false`, and `posted_at` within the last N days.
 - Job postings: public ATS APIs and remote job feeds of the employers themselves.
 - Board directory partly derived from `pugarte7/spanish-top-tech-companies`
   (CC BY-SA 4.0) — see `/CREDITS.md`.
-- Salary data: Levels.fyi via `pugarte7/spanish-top-tech-companies` (CC BY-SA 4.0).
+- Salary data worldwide: SalaryByRole (CC BY 4.0).
+- Salary data Spain: Levels.fyi via `pugarte7/spanish-top-tech-companies` (CC BY-SA 4.0).
 - Not affiliated with any employer, Levels.fyi or any ATS vendor.

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
-<title>Salaries in Spain | RadarJobs</title>
+<title>Salaries worldwide &amp; Spain | RadarJobs</title>
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"/>
 <script src="https://cdn.tailwindcss.com"></script>
@@ -34,103 +34,226 @@
 </header>
 
 <main class="flex-1 w-full max-w-4xl mx-auto px-6 py-14">
-  <p class="mono text-xs uppercase tracking-[0.18em] text-[#988d9f] mb-3">Compensation benchmarks · Spain</p>
-  <h1 class="mono text-3xl font-semibold tracking-tight mb-3">Salaries</h1>
-  <p style="color:#cfc2d6;font-size:15px;line-height:1.7;margin-bottom:24px">
-    Median yearly <strong>gross</strong> salary in Spain by role, region and years of experience, from
-    <a href="https://www.levels.fyi" target="_blank" rel="noopener" style="color:#ddb7ff;text-decoration:underline">Levels.fyi</a> submissions.
-    Every figure comes from 5 or more people, rounded to the nearest €1,000. Data as of <span id="sal-asof" class="mono">—</span>.
-  </p>
+  <p class="mono text-xs uppercase tracking-[0.18em] text-[#988d9f] mb-3">Compensation benchmarks</p>
+  <h1 class="mono text-3xl font-semibold tracking-tight mb-5">Salaries</h1>
 
-  <div style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:22px">
-    <label style="flex:1 1 220px">
-      <span class="mono" style="display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#988d9f;margin-bottom:6px">Role</span>
-      <select id="sal-role" style="width:100%;background:#1a1b20;border:1px solid #4d4354;border-radius:8px;padding:10px 12px;color:#e3e2e8;font:14px 'IBM Plex Sans',sans-serif"></select>
-    </label>
-    <label style="flex:1 1 180px">
-      <span class="mono" style="display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#988d9f;margin-bottom:6px">Region</span>
-      <select id="sal-region" style="width:100%;background:#1a1b20;border:1px solid #4d4354;border-radius:8px;padding:10px 12px;color:#e3e2e8;font:14px 'IBM Plex Sans',sans-serif"></select>
-    </label>
-    <label style="flex:1 1 160px">
-      <span class="mono" style="display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#988d9f;margin-bottom:6px">Experience</span>
-      <select id="sal-years" style="width:100%;background:#1a1b20;border:1px solid #4d4354;border-radius:8px;padding:10px 12px;color:#e3e2e8;font:14px 'IBM Plex Sans',sans-serif"></select>
-    </label>
+  <div style="display:flex;gap:8px;margin-bottom:22px">
+    <button type="button" id="tab-world" style="background:#ddb7ff;color:#490080;font:600 13px 'IBM Plex Sans',sans-serif;padding:9px 16px;border-radius:8px;border:0;cursor:pointer">Worldwide</button>
+    <button type="button" id="tab-spain" style="background:#1a1b20;color:#cfc2d6;font:600 13px 'IBM Plex Sans',sans-serif;padding:9px 16px;border-radius:8px;border:1px solid #4d4354;cursor:pointer">Spain · Levels.fyi</button>
   </div>
 
-  <div id="sal-result" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:28px"></div>
+  <!-- ================= WORLDWIDE ================= -->
+  <section id="panel-world">
+    <p style="color:#cfc2d6;font-size:15px;line-height:1.7;margin-bottom:18px">
+      Median yearly gross salary in <strong>USD</strong> by role and country (junior/mid/senior bands on demand).
+      Source: <a href="https://salarybyrole.com" target="_blank" rel="noopener" style="color:#ddb7ff;text-decoration:underline">SalaryByRole</a> (CC BY 4.0 · aggregated public data).
+      Updated <span id="w-asof" class="mono">—</span>.
+    </p>
 
-  <h2 class="mono" style="font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#ddb7ff;margin:28px 0 12px">What companies pay for this selection</h2>
-  <div id="sal-companies"></div>
+    <div style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:20px">
+      <label style="flex:1 1 240px">
+        <span class="mono" style="display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#988d9f;margin-bottom:6px">Role</span>
+        <select id="w-role" style="width:100%;background:#1a1b20;border:1px solid #4d4354;border-radius:8px;padding:10px 12px;color:#e3e2e8;font:14px 'IBM Plex Sans',sans-serif"></select>
+      </label>
+      <label style="flex:1 1 200px">
+        <span class="mono" style="display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#988d9f;margin-bottom:6px">Experience bands for</span>
+        <select id="w-country" style="width:100%;background:#1a1b20;border:1px solid #4d4354;border-radius:8px;padding:10px 12px;color:#e3e2e8;font:14px 'IBM Plex Sans',sans-serif"></select>
+      </label>
+    </div>
+
+    <div id="w-bands" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:26px"></div>
+
+    <h2 class="mono" style="font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#ddb7ff;margin:22px 0 12px">By country</h2>
+    <div id="w-table"></div>
+  </section>
+
+  <!-- ================= SPAIN ================= -->
+  <section id="panel-spain" hidden>
+    <p style="color:#cfc2d6;font-size:15px;line-height:1.7;margin-bottom:24px">
+      Median yearly <strong>gross</strong> salary in Spain by role, region and years of experience, from
+      <a href="https://www.levels.fyi" target="_blank" rel="noopener" style="color:#ddb7ff;text-decoration:underline">Levels.fyi</a> submissions.
+      Every figure comes from 5 or more people, rounded to the nearest €1,000. Data as of <span id="sal-asof" class="mono">—</span>.
+    </p>
+
+    <div style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:22px">
+      <label style="flex:1 1 220px">
+        <span class="mono" style="display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#988d9f;margin-bottom:6px">Role</span>
+        <select id="sal-role" style="width:100%;background:#1a1b20;border:1px solid #4d4354;border-radius:8px;padding:10px 12px;color:#e3e2e8;font:14px 'IBM Plex Sans',sans-serif"></select>
+      </label>
+      <label style="flex:1 1 180px">
+        <span class="mono" style="display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#988d9f;margin-bottom:6px">Region</span>
+        <select id="sal-region" style="width:100%;background:#1a1b20;border:1px solid #4d4354;border-radius:8px;padding:10px 12px;color:#e3e2e8;font:14px 'IBM Plex Sans',sans-serif"></select>
+      </label>
+      <label style="flex:1 1 160px">
+        <span class="mono" style="display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#988d9f;margin-bottom:6px">Experience</span>
+        <select id="sal-years" style="width:100%;background:#1a1b20;border:1px solid #4d4354;border-radius:8px;padding:10px 12px;color:#e3e2e8;font:14px 'IBM Plex Sans',sans-serif"></select>
+      </label>
+    </div>
+
+    <div id="sal-result" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:28px"></div>
+
+    <h2 class="mono" style="font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#ddb7ff;margin:28px 0 12px">What companies pay for this selection</h2>
+    <div id="sal-companies"></div>
+  </section>
 
   <p class="mono" style="font-size:11px;color:#988d9f;line-height:1.7;margin-top:28px">
-    Source: Levels.fyi submissions, aggregated by
+    Worldwide: SalaryByRole
+    (<a href="https://salarybyrole.com/about" target="_blank" rel="noopener" style="color:#ddb7ff;text-decoration:underline">methodology</a>). Spain:
+    Levels.fyi submissions aggregated by
     <a href="https://github.com/pugarte7/spanish-top-tech-companies" target="_blank" rel="noopener" style="color:#ddb7ff;text-decoration:underline">spanish-top-tech-companies</a>
-    (data CC BY-SA 4.0). Spain only. Figures may be incomplete or outdated and are not offers or financial advice.
+    (CC BY-SA 4.0). Figures summarize self-reported or aggregated data, may be incomplete or outdated, and are not offers or financial advice.
   </p>
 </main>
 
 <script>
-(async function () {
+(function () {
   const el = (id) => document.getElementById(id);
   const eur = (n) => "€" + Math.round(n).toLocaleString("en-US");
-  let data;
-  try {
-    const res = await fetch("salaries.json", { cache: "no-cache" });
-    data = await res.json();
-  } catch (e) {
-    el("sal-result").innerHTML = '<p style="color:#ffb4ab">Could not load salary data.</p>';
-    return;
+  const usd = (n) => "$" + Math.round(n).toLocaleString("en-US");
+  const tile = (label, val, sub) =>
+    `<div style="background:#1a1b20;border:1px solid #4d4354;border-radius:10px;padding:16px">
+       <div class="mono" style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#988d9f;margin-bottom:6px">${label}</div>
+       <div class="mono" style="font-size:22px;font-weight:600;color:#e3e2e8">${val}</div>
+       ${sub ? `<div style="font-size:11px;color:#988d9f;margin-top:4px">${sub}</div>` : ""}
+     </div>`;
+
+  /* ---------- tabs ---------- */
+  function tab(which) {
+    const w = which === "world";
+    el("panel-world").hidden = !w;
+    el("panel-spain").hidden = w;
+    el("tab-world").style.background = w ? "#ddb7ff" : "#1a1b20";
+    el("tab-world").style.color = w ? "#490080" : "#cfc2d6";
+    el("tab-world").style.border = w ? "0" : "1px solid #4d4354";
+    el("tab-spain").style.background = w ? "#1a1b20" : "#ddb7ff";
+    el("tab-spain").style.color = w ? "#cfc2d6" : "#490080";
+    el("tab-spain").style.border = w ? "1px solid #4d4354" : "0";
+  }
+  el("tab-world").addEventListener("click", () => tab("world"));
+  el("tab-spain").addEventListener("click", () => tab("spain"));
+
+  /* ---------- worldwide ---------- */
+  let world = null;
+  async function initWorld() {
+    try {
+      const res = await fetch("salaries-world.json", { cache: "no-cache" });
+      world = await res.json();
+    } catch (e) {
+      el("w-table").innerHTML = '<p style="color:#ffb4ab">Could not load worldwide salary data.</p>';
+      return;
+    }
+    el("w-asof").textContent = (world.generated_at || "").slice(0, 10) || "—";
+    el("w-role").innerHTML = world.roles.map(r => `<option value="${r.slug}">${r.title}</option>`).join("");
+    el("w-role").addEventListener("change", renderWorld);
+    el("w-country").addEventListener("change", loadBands);
+    renderWorld();
   }
 
-  el("sal-asof").textContent = data.data_as_of || "—";
+  function currentRole() {
+    return world && world.roles.find(r => r.slug === el("w-role").value);
+  }
 
-  const fill = (sel, options) => {
-    sel.innerHTML = options.map((o) => `<option value="${o[0]}">${o[1]}</option>`).join("");
-  };
-  fill(el("sal-role"), [["", "All roles"]].concat(data.roles.map((r) => [r.slug, r.name])));
-  fill(el("sal-region"), [["", "All Spain"]].concat(Object.entries(data.regions).map(([k, v]) => [k, v.en])));
-  fill(el("sal-years"), [["", "Any experience"]].concat(data.years.map((y) => [y, y + " years"])));
+  function renderWorld() {
+    const role = currentRole();
+    if (!role) return;
+    el("w-country").innerHTML = role.countries.map(c => `<option value="${c.slug}">${c.name}</option>`).join("");
+    const rows = role.countries.map(c => `
+      <tr>
+        <td style="padding:9px 0;border-bottom:1px solid #2c2a33;font-size:14px">${c.name}</td>
+        <td class="mono" style="padding:9px 0;border-bottom:1px solid #2c2a33;text-align:right;color:#ddb7ff">${usd(c.median)}</td>
+        <td class="mono" style="padding:9px 0;border-bottom:1px solid #2c2a33;text-align:right;color:#988d9f">${usd(c.min)} – ${usd(c.max)}</td>
+        <td class="mono" style="padding:9px 0;border-bottom:1px solid #2c2a33;text-align:right;color:#988d9f">${c.ppp_median ? usd(c.ppp_median) : "—"}</td>
+      </tr>`).join("");
+    el("w-table").innerHTML =
+      `<table style="width:100%;border-collapse:collapse">
+         <thead><tr class="mono" style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#988d9f">
+           <th style="text-align:left;padding-bottom:8px">Country</th>
+           <th style="text-align:right;padding-bottom:8px">Median</th>
+           <th style="text-align:right;padding-bottom:8px">Typical range</th>
+           <th style="text-align:right;padding-bottom:8px">PPP-adj.</th>
+         </tr></thead>
+         <tbody>${rows}</tbody>
+       </table>`;
+    loadBands();
+  }
 
-  function render() {
+  async function loadBands() {
+    const role = currentRole();
+    const country = el("w-country").value;
+    const box = el("w-bands");
+    if (!role || !country) { box.innerHTML = ""; return; }
+    box.innerHTML = tile("Experience", "…", "loading bands");
+    try {
+      const res = await fetch("https://salarybyrole.com/api/salary?role=" + encodeURIComponent(role.slug) +
+        "&country=" + encodeURIComponent(country), { cache: "no-cache" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const d = await res.json();
+      const bands = d.salaries || [];
+      if (!bands.length) throw new Error("empty");
+      box.innerHTML = bands.map(b =>
+        tile(b.experience_level, usd(b.median), usd(b.min) + " – " + usd(b.max))
+      ).join("");
+    } catch (e) {
+      box.innerHTML = '<p style="color:#988d9f;grid-column:1/-1;font-size:13px">Experience bands unavailable right now — click a country again to retry.</p>';
+    }
+  }
+
+  /* ---------- spain ---------- */
+  let data = null;
+  async function initSpain() {
+    try {
+      const res = await fetch("salaries.json", { cache: "no-cache" });
+      data = await res.json();
+    } catch (e) {
+      el("sal-result").innerHTML = '<p style="color:#ffb4ab">Could not load Spain salary data.</p>';
+      return;
+    }
+    el("sal-asof").textContent = data.data_as_of || "—";
+    const fill = (sel, options) => {
+      sel.innerHTML = options.map((o) => `<option value="${o[0]}">${o[1]}</option>`).join("");
+    };
+    fill(el("sal-role"), [["", "All roles"]].concat(data.roles.map((r) => [r.slug, r.name])));
+    fill(el("sal-region"), [["", "All Spain"]].concat(Object.entries(data.regions).map(([k, v]) => [k, v.en])));
+    fill(el("sal-years"), [["", "Any experience"]].concat(data.years.map((y) => [y, y + " years"])));
+    ["sal-role", "sal-region", "sal-years"].forEach((id) => el(id).addEventListener("change", renderSpain));
+    renderSpain();
+  }
+
+  function renderSpain() {
     const key = el("sal-role").value + "|" + el("sal-region").value + "|" + el("sal-years").value;
     const cell = data.cells[key];
     const box = el("sal-result");
     if (!cell || cell.n == null) {
       box.innerHTML = '<p style="color:#cfc2d6;grid-column:1/-1">Not enough submissions for this selection (fewer than 5 people). Widen the filters.</p>';
     } else {
-      const tile = (label, val, sub) =>
-        `<div style="background:#1a1b20;border:1px solid #4d4354;border-radius:10px;padding:16px">
-           <div class="mono" style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#988d9f;margin-bottom:6px">${label}</div>
-           <div class="mono" style="font-size:22px;font-weight:600;color:#e3e2e8">${val}</div>
-           ${sub ? `<div style="font-size:11px;color:#988d9f;margin-top:4px">${sub}</div>` : ""}
-         </div>`;
       box.innerHTML =
         tile("Median base", eur(cell.median), "gross / year") +
         tile("Middle 50%", eur(cell.p25) + " – " + eur(cell.p75), "p25 – p75") +
         tile("Median total", eur(cell.total), "incl. bonus & stock") +
         tile("Sample", Number(cell.n).toLocaleString("en-US") + " people", "Levels.fyi submissions");
     }
-
     const list = (data.company_cells && data.company_cells[key]) || [];
     const host = el("sal-companies");
     if (!list.length) {
       host.innerHTML = '<p style="color:#cfc2d6">No company-level figures for this selection.</p>';
       return;
     }
-    const rows = list.slice(0, 15).map((c0) => {
+    host.innerHTML = list.slice(0, 15).map((c0) => {
       const c = data.companies[c0.c] || {};
       const name = c.name || "—";
-      const label = c.url ? `<a href="${c.url}" target="_blank" rel="noopener" style="color:#e3e2e8;text-decoration:underline;text-underline-offset:2px">${name}</a>` : name;
+      const label = c.url
+        ? `<a href="${c.url}" target="_blank" rel="noopener" style="color:#e3e2e8;text-decoration:underline;text-underline-offset:2px">${name}</a>`
+        : name;
       return `<div style="display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #2c2a33">
         <span style="font-size:14px">${label} <span class="mono" style="font-size:11px;color:#988d9f">n=${c0.n}</span></span>
         <span class="mono" style="font-size:14px;color:#ddb7ff">${eur(c0.median)}</span>
       </div>`;
     }).join("");
-    host.innerHTML = rows;
   }
 
-  ["sal-role", "sal-region", "sal-years"].forEach((id) => el(id).addEventListener("change", render));
-  render();
+  tab("world");
+  initWorld();
+  initSpain();
 })();
 </script>
 
