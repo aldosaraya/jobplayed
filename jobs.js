@@ -15,10 +15,16 @@ import { initZoom, safeUrl } from "./app.js";
   const BATCH_PAUSE = 0;       // ya no se usa: paginación en ventanas paralelas
   const REGION_LABEL = {
     worldwide: "Worldwide",
-    latam: "Latam Only",
-    america: "America Only",
-    eu: "EU Only",
+    "us-canada": "US/Canada",
+    "europe-uk": "Europe/UK",
+    latam: "LatAm",
+    oceania: "Oceania",
+    other: "Other / unspecified",
+    // legacy values kept for cached rows
+    america: "US/Canada",
+    eu: "Europe/UK",
   };
+  const regsOf = (j) => (Array.isArray(j.regions) && j.regions.length ? j.regions : [j.region]);
 
   // Which public endpoint each row came from — shown in the inspector.
   const SOURCE_LABEL = {
@@ -237,11 +243,11 @@ import { initZoom, safeUrl } from "./app.js";
     if (state.q) {
       // Every word must appear somewhere on the row: "python ai engineer"
       // should find a Python AI engineer, not require that exact phrase.
-      const hay = `${job.title} ${job.company} ${(job.tags || []).join(" ")} ${job.region} ${job.category} ${job.level}`.toLowerCase();
+      const hay = `${job.title} ${job.company} ${(job.tags || []).join(" ")} ${job.region} ${regsOf(job).join(" ")} ${job.category} ${job.level}`.toLowerCase();
       const tokens = state.q.split(/\s+/).filter(Boolean);
       if (!tokens.every((token) => hay.includes(token))) return false;
     }
-    if (!ignoreRegion && state.region !== "all" && job.region !== state.region) return false;
+    if (!ignoreRegion && state.region !== "all" && !regsOf(job).includes(state.region)) return false;
     if (state.category && norm(categoryOf(job)) !== norm(state.category)) return false;
     if (state.salary && salaryNum(job) < state.salary) return false;
     if (state.seniority && levelOf(job) !== state.seniority) return false;
@@ -341,7 +347,7 @@ import { initZoom, safeUrl } from "./app.js";
       const spans = btn.querySelectorAll("span");
       if (spans.length < 2) return;
       const v = btn.dataset.value;
-      const n = v === "all" ? JOBS.filter((j) => matches(j, true)).length : JOBS.filter((j) => matches(j, true) && j.region === v).length;
+      const n = v === "all" ? JOBS.filter((j) => matches(j, true)).length : JOBS.filter((j) => matches(j, true) && regsOf(j).includes(v)).length;
       spans[spans.length - 1].textContent = n.toLocaleString("en-US");
     });
 
@@ -457,7 +463,7 @@ import { initZoom, safeUrl } from "./app.js";
   // pages after the first are fetched in parallel windows.
   const SUPA_URL = "https://juijmkcfbjthohjpgflr.supabase.co";
   const SUPA_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imp1aWpta2NmYmp0aG9oanBnZmxyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI1NzQ3MDEsImV4cCI6MjEwODE1MDcwMX0.nXQcCeRno_SXhQziizZ4sM4vQZxLKqgO6uv1tWcmAAU";
-  const COLS = "title,company,salary_min,salary_max,url,source,tags,posted_at,region,category,level,ghost";
+  const COLS = "title,company,salary_min,salary_max,url,source,tags,posted_at,region,regions,category,level,ghost";
   const PAGE_WINDOW = 6;
 
   function restUrl(offset) {
@@ -514,7 +520,7 @@ import { initZoom, safeUrl } from "./app.js";
       if (input) input.value = q.trim();
     }
     const region = params.get("region");
-    if (region && ["worldwide", "latam", "america", "eu"].includes(region)) state.region = region;
+    if (region && ["worldwide", "latam", "us-canada", "europe-uk", "oceania", "other", "america", "eu"].includes(region)) state.region = region;
     const category = params.get("category");
     if (category) state.category = category.trim();
     paintAll();

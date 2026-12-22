@@ -258,29 +258,98 @@ def parse_date(value):
 
 
 # ------------------------------------------------------------------ classification
-LATAM = r"latam|latin america|brazil|brasil|argentina|mexic|colombia|chile|peru|uruguay|paraguay|ecuador|venezuela|centroamerica|caribbean"
-EU = r"emea|europe|europa|\beu\b|germany|deutschland|france|united kingdom|\buk\b|spain|portugal|netherlands|poland|ireland|italy|sweden|denmark|norway|finland|austria|belgium|switzerland|czech|romania|ukraine"
-AMERICA = r"united states|\bu\.?s\.?a?\b|america|canada|north america|new york|san francisco|seattle|austin|boston|chicago|toronto"
-AFRICA = r"africa|nigeria|kenya|south africa|egypt|morocco|ghana|uganda|tanzania|rwanda|senegal"
-ASIA = r"india|pakistan|bangladesh|philippines|indonesia|vietnam|thailand|malaysia|singapore|japan|korea|china|sri lanka|nepal"
+# Region buckets: worldwide | latam | us-canada | europe-uk | oceania | other
+# Rules: worldwide only when the posting explicitly accepts candidates from any
+# country; any country/city/timezone/work-permit mention -> that region; several
+# regions kept at once; unverifiable or Asia/Africa/Middle East -> other.
+# Bare "Remote" is NOT worldwide.
+REGION_ORDER = ["worldwide", "us-canada", "europe-uk", "latam", "oceania", "other"]
+
+US_STATES = (
+    "alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|georgia|"
+    "hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|"
+    "michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|"
+    "new mexico|new york|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|"
+    "rhode island|south carolina|south dakota|tennessee|texas|utah|vermont|virginia|"
+    "washington|west virginia|wisconsin|wyoming"
+)
+
+_REGION_PATTERNS = (
+    ("us-canada", re.compile(
+        r"united states|\busa\b|u\.s\.a?\.?|"
+        r"\bus\b(?=\s*(?:[-–/,)]|or\b|and\b|only|based|remote|time\s?zones?|residents?|citizens?))|"
+        r"us[ -](?:only|based|remote)|based in (?:the )?(?:us|usa|united states)|"
+        r"located in (?:the )?(?:us|usa|united states)|"
+        r"authori[sz]ed to work in (?:the )?(?:us|usa|united states)|"
+        r"canada|canadian|north america|new york|san francisco|seattle|austin|boston|chicago|"
+        r"denver|los angeles|miami|atlanta|dallas|houston|phoenix|toronto|vancouver|montreal|"
+        + US_STATES +
+        r"|\best\b|\bedt\b|\bpst\b|\bpdt\b|\bcst\b|\bcdt\b|\bmst\b|\bmdt\b|"
+        r"eastern time|pacific time|central time|mountain time", re.I)),
+    ("europe-uk", re.compile(
+        r"europe|europa|european|\bemea\b|\beu\b|\beu[ -](?:only|based|remote)|"
+        r"european union|united kingdom|\buk\b|\buk[ -](?:only|based|remote)|britain|british|"
+        r"england|scotland|wales|london|manchester|edinburgh|dublin|ireland|germany|deutschland|"
+        r"berlin|munich|france|paris|spain|madrid|barcelona|portugal|lisbon|netherlands|amsterdam|"
+        r"poland|warsaw|italy|milan|sweden|stockholm|denmark|copenhagen|norway|oslo|finland|"
+        r"helsinki|austria|vienna|belgium|brussels|switzerland|zurich|czech|prague|romania|"
+        r"bucharest|ukraine|kyiv|greece|athens|hungary|budapest|\bcet\b|\bcest\b|\bgmt\b|\bbst\b",
+        re.I)),
+    ("latam", re.compile(
+        r"latam|latin america|south america|central america|caribbean|brazil|brasil|argentina|"
+        r"mexic|colombia|chile|peru|uruguay|paraguay|ecuador|venezuela|bolivia|costa rica|panama|"
+        r"guatemala|honduras|dominican|puerto rico|buenos aires|s\xe3o paulo|sao paulo|rio de janeiro|"
+        r"mexico city|ciudad de m[eé]xico|bogot[aá]|medell[ií]n|santiago|montevideo|quito|caracas|guadalajara",
+        re.I)),
+    ("oceania", re.compile(
+        r"australia|australian|new zealand|aotearoa|oceania|sydney|melbourne|brisbane|perth|"
+        r"adelaide|canberra|auckland|wellington|\baest\b|\baedt\b|\bnzst\b|\banz\b", re.I)),
+    ("other", re.compile(
+        r"\basia\b|\bapac\b|india|pakistan|bangladesh|philippines|indonesia|vietnam|thailand|"
+        r"malaysia|singapore|japan|korea|china|sri lanka|nepal|africa|nigeria|kenya|egypt|morocco|"
+        r"ghana|uganda|tanzania|rwanda|senegal|middle east|\buae\b|dubai|saudi|israel|turkey|"
+        r"t\u00fcrkiye|lebanon|jordan|qatar|kuwait|bahrain|oman", re.I)),
+)
+
+_WW_LOC = re.compile(
+    r"worldwide|anywhere|work from anywhere|all countries|globally|world wide|global remote", re.I)
+_WW_BODY = re.compile(
+    r"anywhere in the world|work from anywhere|remote worldwide|worldwide remote|"
+    r"fully remote worldwide|remote anywhere", re.I)
 
 
-def infer_region(*parts):
-    blob = " ".join(str(p) for p in parts if p).lower()
+def _loc(*parts):
+    """Join raw location-ish parts into one string (stored on the job record)."""
+    return " ".join(str(p).strip() for p in parts if p and str(p).strip())
 
-    if re.search(r"worldwide|anywhere|global|100% remote|fully remote", blob):
-        if not re.search(LATAM + "|" + EU + "|" + AMERICA, blob):
-            return "worldwide"
 
-    if re.search(LATAM, blob):
-        return "latam"
-    if re.search(AFRICA, blob) or re.search(ASIA, blob):
-        return "worldwide"
-    if re.search(EU, blob):
-        return "eu"
-    if re.search(AMERICA, blob):
-        return "america"
-    return "worldwide"
+def classify_regions(location="", title="", body=""):
+    location = location or ""
+    loc = f"{location} {title or ''}".strip()
+    text = f"{loc} {body or ''}".strip()
+    hits = []
+    for name, rx in _REGION_PATTERNS:
+        if rx.search(text):
+            hits.append(name)
+    # A bare "US" is only trusted in the feed's own location field ("Remote - US")
+    if "us-canada" not in hits and re.search(r"\bus\b", location, re.I):
+        hits.append("us-canada")
+    if re.search(r"\bemea\b", text, re.I):
+        for extra in ("europe-uk", "other"):
+            if extra not in hits:
+                hits.append(extra)
+    if hits:
+        return [r for r in REGION_ORDER if r in hits]
+    if _WW_LOC.search(loc) or _WW_BODY.search(body or ""):
+        return ["worldwide"]
+    return ["other"]
+
+
+def primary_region(regions):
+    for r in REGION_ORDER:
+        if r in regions:
+            return r
+    return "other"
 
 
 def categorize(title):
@@ -382,8 +451,11 @@ def money(v):
     return f"${n * 1000 if n < 1000 else n:,}"
 
 
-def build(title, company, url, source, region, tags=None, posted=None, body="",
+def build(title, company, url, source, location, tags=None, posted=None, body="",
           salary_hint=None, level_hint=None, category_hint=None):
+    location = re.sub(r"\s+", " ", str(location or "")).strip()[:160]
+    regions = classify_regions(location, title or "", body or "")
+    region = primary_region(regions)
     smin = smax = None
     if isinstance(salary_hint, tuple):
         smin, smax = salary_hint
@@ -432,6 +504,8 @@ def build(title, company, url, source, region, tags=None, posted=None, body="",
         "tags": [str(t)[:32] for t in tags][:4],
         "posted_at": dt.isoformat() if dt else None,
         "region": region,
+        "regions": regions,
+        "location": location or None,
         "category": cat,
         "level": level_of(title, level_hint),
         "ghost": ghost,
@@ -444,7 +518,7 @@ def from_greenhouse(job, board):
     loc = (job.get("location") or {}).get("name") or ""
     return build(
         job.get("title"), job.get("company_name") or board, job.get("absolute_url"),
-        "greenhouse", infer_region(loc),
+        "greenhouse", _loc(loc),
         [d.get("name") for d in (job.get("departments") or []) if d.get("name")],
         job.get("first_published") or job.get("updated_at"), job.get("content"),
     )
@@ -454,7 +528,7 @@ def from_ashby(job, board):
     loc = job.get("location") or ""
     return build(
         job.get("title"), board, job.get("jobUrl") or job.get("applyUrl"),
-        "ashby", infer_region(loc, job.get("workplaceType")),
+        "ashby", _loc(loc, job.get("workplaceType")),
         [job.get(k) for k in ("department", "team", "employmentType") if job.get(k)],
         job.get("publishedAt"),
         job.get("descriptionPlain") or job.get("descriptionHtml"),
@@ -466,7 +540,7 @@ def from_lever(job, company):
     loc = cats.get("location") or ""
     return build(
         job.get("text"), company, job.get("hostedUrl"),
-        "lever", infer_region(loc, cats.get("commitment")),
+        "lever", _loc(loc, cats.get("commitment")),
         [cats.get("team"), cats.get("department"), cats.get("commitment")],
         job.get("createdAt"),
         job.get("descriptionPlain") or job.get("description"),
@@ -484,7 +558,7 @@ def from_remotejobs(item):
         comp.get("name") if isinstance(comp, dict) else comp,
         item.get("apply_url") or item.get("url"),
         "remotejobs",
-        infer_region(loc, scope),
+        _loc(loc, scope),
         [cat.get("name") if isinstance(cat, dict) else cat] + (item.get("employment_types") or []),
         item.get("posted_at"),
         item.get("description"),
@@ -503,7 +577,7 @@ def from_themuse(item):
         comp.get("name") if isinstance(comp, dict) else comp,
         (item.get("refs") or {}).get("landing_page"),
         "themuse",
-        infer_region(", ".join(locs)),
+        _loc(", ".join(locs)),
         cats,
         item.get("publication_date"),
         item.get("contents"),
@@ -516,7 +590,7 @@ def from_himalayas(item):
     return build(
         item.get("title"), item.get("companyName"),
         item.get("applicationLink") or item.get("guid"),
-        "himalayas", infer_region(item.get("locationRestrictions")),
+        "himalayas", _loc(item.get("locationRestrictions")),
         (item.get("categories") or [])[:4],
         item.get("pubDate") or item.get("expiryDate"),
         item.get("description") or item.get("excerpt"),
@@ -528,7 +602,7 @@ def from_himalayas(item):
 def from_jobicy(item):
     return build(
         item.get("jobTitle"), item.get("companyName"), item.get("url"),
-        "jobicy", infer_region(item.get("jobGeo")),
+        "jobicy", _loc(item.get("jobGeo")),
         [item.get("jobIndustry"), item.get("jobType")],
         item.get("pubDate"),
         item.get("jobDescription") or item.get("jobExcerpt"),
@@ -541,7 +615,7 @@ def from_remoteok(item):
     return build(
         item.get("position"), item.get("company"),
         item.get("apply_url") or item.get("url"),
-        "remoteok", infer_region(item.get("location")),
+        "remoteok", _loc(item.get("location")),
         item.get("tags"), item.get("date") or item.get("epoch"),
         item.get("description"),
         salary_hint=(money(item.get("salary_min")), money(item.get("salary_max"))),
@@ -553,7 +627,7 @@ def from_arbeitnow(item):
         return None
     return build(
         item.get("title"), item.get("company_name"), item.get("url"),
-        "arbeitnow", infer_region(item.get("location")),
+        "arbeitnow", _loc(item.get("location")),
         item.get("tags") or item.get("job_types"),
         item.get("created_at"), item.get("description"),
     )
@@ -562,7 +636,7 @@ def from_arbeitnow(item):
 def from_remotive(item):
     return build(
         item.get("title"), item.get("company_name"), item.get("url"),
-        "remotive", infer_region(item.get("candidate_required_location")),
+        "remotive", _loc(item.get("candidate_required_location")),
         [item.get("category"), item.get("job_type")],
         item.get("publication_date"), item.get("description"),
         category_hint=item.get("category"),
@@ -579,7 +653,7 @@ def from_4dayweek(item):
     return build(
         item.get("title"), item.get("company_name"),
         f"https://4dayweek.io/job/{slug}" if slug else None,
-        "4dayweek", infer_region(loc_txt, item.get("work_arrangement")),
+        "4dayweek", _loc(loc_txt, item.get("work_arrangement")),
         [item.get("category"), item.get("schedule_type")],
         item.get("inserted") or item.get("posted"),
         "",
@@ -592,7 +666,7 @@ def from_4dayweek(item):
 def from_workingnomads(item):
     return build(
         item.get("title"), item.get("company_name"), item.get("url"),
-        "workingnomads", infer_region(item.get("location")),
+        "workingnomads", _loc(item.get("location")),
         [item.get("category_name")] + list(
             [t.strip() for t in (item.get("tags") or "").split(",")] if isinstance(item.get("tags"), str) else (item.get("tags") or [])
         )[:3],
@@ -610,7 +684,7 @@ def from_wwr(item):
     tags = [item.findtext("category")] + [s.strip() for s in skills.split(",") if s.strip()][:3]
     return build(
         role, company, item.findtext("link"),
-        "weworkremotely", infer_region(item.findtext("region"), item.findtext("country")),
+        "weworkremotely", _loc(item.findtext("region"), item.findtext("country")),
         tags, item.findtext("pubDate"), item.findtext("description"),
     )
 
@@ -622,7 +696,7 @@ def from_nodesk(item):
         company, role = "", title
     return build(
         role, company, item.findtext("link"),
-        "nodesk", infer_region(title),
+        "nodesk", _loc(title),
         [], item.findtext("pubDate"), item.findtext("description"),
     )
 
@@ -633,7 +707,7 @@ def from_smartrecruiters(item, company):
     return build(
         item.get("name"), company,
         f"https://jobs.smartrecruiters.com/{company}/{item.get('id')}",
-        "smartrecruiters", infer_region(place, "remote" if loc.get("remote") else None),
+        "smartrecruiters", _loc(place, "remote" if loc.get("remote") else None),
         [((item.get("department") or {}).get("label") or "")],
         item.get("releasedDate"), item.get("shortDescription"),
     )
@@ -643,7 +717,7 @@ def from_recruitee(item, company):
     depts = [d.get("name") for d in (item.get("departments") or []) if d.get("name")]
     return build(
         item.get("title"), company, item.get("careers_url") or item.get("url"),
-        "recruitee", infer_region(item.get("location") or ""),
+        "recruitee", _loc(item.get("location") or ""),
         depts, item.get("published_at"),
         item.get("description") or item.get("short_description"),
     )
@@ -661,7 +735,7 @@ def from_usajobs(item):
         except (TypeError, ValueError):
             hint = None
     disp = str(d.get("PositionLocationDisplay") or "")
-    region = infer_region("United States") if disp.lower().startswith("remote") else infer_region(disp or "United States")
+    region = _loc("United States") if disp.lower().startswith("remote") else _loc(disp or "United States")
     return build(
         d.get("PositionTitle"), d.get("OrganizationName"), d.get("PositionURI"),
         "usajobs", region,
@@ -750,7 +824,7 @@ def from_jobspresso(item):
     )
     return build(
         title, company, item.get("link"), "jobspresso",
-        infer_region(title + " " + desc + " remote"),
+        _loc(title + " " + desc + " remote"),
         posted=item.get("pub"), body=desc, category_hint=item.get("category"),
     )
 
@@ -770,7 +844,7 @@ def from_djangojobs(item):
     where = " ".join(p for p in (item.get("location"), item.get("work_mode")) if p)
     return build(
         title.strip(), company, item.get("apply_url") or item.get("link"),
-        "djangojobs", infer_region(where + " " + desc + " remote"),
+        "djangojobs", _loc(where + " " + desc + " remote"),
         tags=[t for t in (item.get("work_mode"), item.get("location")) if t],
         posted=item.get("pub"), body=desc, category_hint=item.get("category"),
     )
@@ -786,7 +860,7 @@ def from_pythonjobs(item):
     desc = item.get("description") or ""
     return build(
         role.strip(), company, item.get("link"), "pythonjobs",
-        infer_region(desc + " remote"), tags=["python"],
+        _loc(desc + " remote"), tags=["python"],
         posted=item.get("pub"), body=desc,
     )
 
@@ -812,7 +886,7 @@ def from_workable(job, account, board):
     return build(
         job.get("title"), account,
         job.get("url") or f"https://apply.workable.com/j/{job.get('shortcode')}",
-        "workable", infer_region(place, "remote" if remote else None),
+        "workable", _loc(place, "remote" if remote else None),
         [job.get("department"), job.get("employment_type")],
         job.get("published_on") or job.get("created_at"),
         job.get("description"), category_hint=job.get("function"),
@@ -825,7 +899,7 @@ def from_teamtailor(item, host):
     status = (item.findtext("remoteStatus") or "").lower()
     return build(
         title, host.split(".")[0], item.findtext("link"),
-        "teamtailor", infer_region(loc, "remote" if status in ("remote", "hybrid") else None),
+        "teamtailor", _loc(loc, "remote" if status in ("remote", "hybrid") else None),
         [_tt_text(item, "department")], item.findtext("pubDate"),
         item.findtext("description"),
     )
@@ -837,7 +911,7 @@ def from_personio(pos, board):
     return build(
         pos.findtext("name"), pos.findtext("subcompany") or board,
         f"https://{board}.jobs.personio.de/job/{pos.findtext('id')}?language=en",
-        "personio", infer_region(office),
+        "personio", _loc(office),
         [pos.findtext("department"), pos.findtext("employmentType") or pos.findtext("schedule")],
         pos.findtext("createdAt"), desc,
     )
@@ -850,7 +924,7 @@ def from_bamboohr(row, board):
     return build(
         row.get("jobOpeningName"), board,
         f"https://{board}.bamboohr.com/careers/{row.get('id')}",
-        "bamboohr", infer_region(place, "remote" if remote else None),
+        "bamboohr", _loc(place, "remote" if remote else None),
         [row.get("departmentLabel")], None, "",
     )
 
@@ -861,14 +935,16 @@ def from_rippling(job, board):
     remote = any("REMOTE" in str(l.get("workplaceType") or "").upper() for l in locs)
     return build(
         job.get("name"), board, job.get("url"),
-        "rippling", infer_region(place, "remote" if remote else None),
+        "rippling", _loc(place, "remote" if remote else None),
         [(job.get("department") or {}).get("name")], None, "",
     )
 
 
 def is_remote(item):
-    blob = f"{item.get('_body','')} {' '.join(item.get('tags') or [])}".lower()
-    return "remote" in blob or "anywhere" in blob or item.get("region") == "worldwide"
+    blob = (f"{item.get('title','')} {item.get('location') or ''} {item.get('_body','')} "
+            f"{' '.join(item.get('tags') or [])}").lower()
+    return ("remote" in blob or "anywhere" in blob
+            or "worldwide" in (item.get("regions") or []))
 
 
 # ------------------------------------------------------------------ collect
@@ -1183,7 +1259,7 @@ def write_outputs(jobs):
         json.dump(jobs, f, ensure_ascii=False, indent=1)
 
     keep = ["title", "company", "salary_min", "salary_max", "url", "source",
-            "tags", "posted_at", "region", "category", "level", "ghost"]
+            "tags", "posted_at", "region", "regions", "category", "level", "ghost"]
     slim = [{k: j.get(k) for k in keep} for j in jobs]
     slim.sort(key=lambda x: x.get("posted_at") or "", reverse=True)
     feed = os.path.join(ROOT, "jobs.json")

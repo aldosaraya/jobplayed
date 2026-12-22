@@ -10,8 +10,11 @@
 
 - `/jobs.json` and `/api/v1/jobs.json` — the whole feed as a JSON array.
   Fields: `title`, `company`, `salary_min`, `salary_max`, `url`, `source`,
-  `tags` (array), `posted_at` (ISO-8601 or null), `region`
-  (`worldwide` | `america` | `eu` | `latam`), `category` (`engineering` |
+  `tags` (array), `posted_at` (ISO-8601 or null), `region` (primary region) and
+  `regions` (array; a posting can belong to several): `worldwide` | `latam` |
+  `us-canada` | `europe-uk` | `oceania` | `other` — `worldwide` only when the
+  posting explicitly accepts candidates from any country; `other` = Asia/Africa/
+  Middle East or unspecified, `category` (`engineering` |
   `data` | `design` | `product` | `devops` | `ai-ml` | `support` | `sales` |
   `marketing` | `finance` | `admin` | `writing` | `other`), `level`
   (`entry` | `junior` | `mid` | `senior` | `lead`), `ghost` (bool, posting

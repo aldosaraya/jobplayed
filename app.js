@@ -10,7 +10,7 @@ export const esc = (s) =>
 /** A feed URL is untrusted input: never let javascript:/data: become an href. */
 export const safeUrl = (url) => (/^https?:\/\//i.test(String(url ?? "")) ? String(url) : "#");
 
-const REGION_LABEL = { worldwide: "Worldwide", latam: "LatAm only", america: "Americas", eu: "Europe" };
+const REGION_LABEL = { worldwide: "Worldwide", "us-canada": "US/Canada", "europe-uk": "Europe/UK", latam: "LatAm", oceania: "Oceania", other: "Other / unspecified", america: "US/Canada", eu: "Europe/UK" };
 
 export function money(min, max) {
   const a = String(min ?? "").replace(/[^0-9]/g, "");
