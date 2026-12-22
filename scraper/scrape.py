@@ -509,6 +509,7 @@ def build(title, company, url, source, location, tags=None, posted=None, body=""
         "category": cat,
         "level": level_of(title, level_hint),
         "ghost": ghost,
+        "last_seen_at": datetime.now(timezone.utc).isoformat(),
         "_body": clean_text(body, 600),
     }
 
@@ -1296,6 +1297,23 @@ def push_to_supabase(jobs):
                 print(f"  [push] batch {i//500 + 1}: {len(chunk)} -> HTTP {r.status}")
         except urllib.error.HTTPError as e:
             print(f"  [push] batch {i//500 + 1} FAILED {e.code}: {e.read().decode()[:180]}")
+
+    # prune rows that disappeared from the feed (not seen in 24h)
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
+    try:
+        req = urllib.request.Request(
+            f"{url}/rest/v1/jobs?last_seen_at=lt.{cutoff}",
+            method="DELETE",
+            headers={
+                "apikey": key, "Authorization": f"Bearer {key}",
+                "Prefer": "return=representation",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=120) as r:
+            removed = json.loads(r.read() or b"[]")
+            print(f"  [push] pruned {len(removed)} stale rows")
+    except Exception as e:  # noqa: BLE001
+        print(f"  [push] prune failed: {e}")
     return sent
 
 
