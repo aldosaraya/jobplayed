@@ -509,7 +509,7 @@ def build(title, company, url, source, location, tags=None, posted=None, body=""
         "category": cat,
         "level": level_of(title, level_hint),
         "ghost": ghost,
-        "last_seen_at": datetime.now(timezone.utc).isoformat(),
+        "last_seen_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "_body": clean_text(body, 600),
     }
 
@@ -1298,8 +1298,9 @@ def push_to_supabase(jobs):
         except urllib.error.HTTPError as e:
             print(f"  [push] batch {i//500 + 1} FAILED {e.code}: {e.read().decode()[:180]}")
 
-    # prune rows that disappeared from the feed (not seen in 24h)
-    cutoff = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
+    # prune rows that disappeared from the feed (not seen in 24h).
+    # Z-suffix, not +00:00: a literal "+" in a query string arrives as a space.
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%SZ")
     try:
         req = urllib.request.Request(
             f"{url}/rest/v1/jobs?last_seen_at=lt.{cutoff}",
